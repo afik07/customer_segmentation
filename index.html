@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Customer Segmentation Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f0eb;
+  --bg2:#ede7df;
+  --surface:#fff;
+  --border:#d6cdc3;
+  --text:#1a1410;
+  --muted:#8a7d70;
+  --accent:#c84b31;
+  --accent2:#2e6e5e;
+  --accent3:#1a3a5c;
+  --accent4:#b07d2e;
+  --seg0:#c84b31;
+  --seg1:#2e6e5e;
+  --seg2:#1a3a5c;
+  --seg3:#b07d2e;
+  --seg4:#7b3fa0;
+}
+body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+
+/* noise texture overlay */
+body::after{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:999;opacity:0.5}
+
+/* ─── HEADER ─── */
+header{
+  background:var(--text);color:#f5f0eb;
+  padding:22px 40px;
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:4px solid var(--accent);
+  position:relative;z-index:10;
+}
+.logo-area{}
+.logo-eyebrow{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.logo-title{font-family:'Playfair Display',serif;font-size:26px;font-weight:800;letter-spacing:-0.5px}
+.header-meta{text-align:right}
+.header-meta-label{font-size:11px;color:#8a7d70;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px}
+.header-meta-val{font-family:'IBM Plex Mono',monospace;font-size:13px;color:#c9bfb5}
+
+/* ─── UPLOAD ─── */
+.upload-wrap{margin:32px 40px 0;position:relative;z-index:5}
+.upload-zone{
+  background:var(--surface);
+  border:2px dashed var(--border);
+  border-radius:4px;
+  padding:40px;
+  text-align:center;
+  cursor:pointer;
+  transition:all 0.25s;
+  position:relative;overflow:hidden;
+}
+.upload-zone::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:4px;
+  background:repeating-linear-gradient(90deg,var(--accent) 0,var(--accent) 20px,transparent 20px,transparent 40px);
+}
+.upload-zone:hover,.upload-zone.drag-over{border-color:var(--accent);background:#fffaf8}
+.upload-icon{font-size:40px;margin-bottom:12px}
+.upload-title{font-family:'Playfair Display',serif;font-size:22px;font-weight:700;margin-bottom:6px}
+.upload-sub{font-size:13px;color:var(--muted);margin-bottom:20px}
+.upload-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.btn{padding:10px 24px;border:none;font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer;transition:all 0.2s;letter-spacing:0.3px;border-radius:2px}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:#a33a22;transform:translateY(-1px)}
+.btn-outline{background:transparent;border:2px solid var(--text);color:var(--text)}
+.btn-outline:hover{background:var(--text);color:#f5f0eb}
+#fileInput{display:none}
+
+/* ─── K CONTROL ─── */
+.k-control{
+  margin:20px 40px 0;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:4px;
+  padding:16px 24px;
+  display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+  position:relative;z-index:5;
+}
+.k-label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--muted)}
+.k-btns{display:flex;gap:6px}
+.k-btn{
+  width:34px;height:34px;border-radius:50%;border:2px solid var(--border);
+  background:transparent;font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;
+  cursor:pointer;transition:all 0.2s;color:var(--text);
+}
+.k-btn.active,.k-btn:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+.run-btn{
+  margin-left:auto;padding:10px 28px;background:var(--text);color:#f5f0eb;
+  border:none;border-radius:2px;font-family:'IBM Plex Sans',sans-serif;
+  font-size:13px;font-weight:600;cursor:pointer;transition:all 0.2s;
+  display:flex;align-items:center;gap:8px;
+}
+.run-btn:hover{background:var(--accent)}
+.run-btn .spinner-sm{
+  width:14px;height:14px;border:2px solid rgba(255,255,255,0.3);
+  border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite;display:none;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ─── KPI STRIP ─── */
+.kpi-strip{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  gap:0;margin:20px 40px 0;
+  border:1px solid var(--border);border-radius:4px;overflow:hidden;
+  position:relative;z-index:5;
+}
+.kpi-item{
+  background:var(--surface);padding:20px 22px;
+  border-right:1px solid var(--border);
+  position:relative;
+}
+.kpi-item:last-child{border-right:none}
+.kpi-item::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;background:var(--accent)}
+.kpi-item:nth-child(2)::after{background:var(--accent2)}
+.kpi-item:nth-child(3)::after{background:var(--accent3)}
+.kpi-item:nth-child(4)::after{background:var(--accent4)}
+.kpi-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin-bottom:8px}
+.kpi-val{font-family:'Playfair Display',serif;font-size:28px;font-weight:700;color:var(--text)}
+.kpi-sub{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--muted);margin-top:4px}
+
+/* ─── MAIN GRID ─── */
+.main-grid{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:16px;margin:16px 40px 0;
+  position:relative;z-index:5;
+}
+.chart-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:4px;padding:24px;
+  position:relative;overflow:hidden;
+}
+.chart-card.full{grid-column:1/-1}
+.card-eyebrow{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.card-title{font-family:'Playfair Display',serif;font-size:18px;font-weight:700;margin-bottom:18px}
+.card-accent-bar{position:absolute;top:0;left:0;width:4px;bottom:0;background:var(--accent)}
+
+/* ─── SEGMENT CARDS ─── */
+.segments-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:16px;margin:16px 40px 0;
+  position:relative;z-index:5;
+}
+.seg-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:4px;
+  padding:22px;position:relative;overflow:hidden;
+  transition:transform 0.2s,box-shadow 0.2s;
+}
+.seg-card:hover{transform:translateY(-3px);box-shadow:0 8px 32px rgba(0,0,0,0.1)}
+.seg-card-bar{height:5px;border-radius:0;margin:-22px -22px 18px;width:calc(100% + 44px)}
+.seg-name{font-family:'Playfair Display',serif;font-size:16px;font-weight:700;margin-bottom:4px}
+.seg-count{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted);margin-bottom:14px}
+.seg-stat{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px}
+.seg-stat-label{color:var(--muted)}
+.seg-stat-val{font-family:'IBM Plex Mono',monospace;font-weight:500}
+.seg-tag{
+  display:inline-block;margin-top:12px;padding:4px 12px;border-radius:20px;
+  font-size:11px;font-weight:600;letter-spacing:0.5px;
+}
+
+/* ─── TABLE ─── */
+.table-wrap{
+  margin:16px 40px 40px;position:relative;z-index:5;
+  background:var(--surface);border:1px solid var(--border);border-radius:4px;overflow:hidden;
+}
+.table-hdr{padding:20px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
+.table-hdr-title{font-family:'Playfair Display',serif;font-size:17px;font-weight:700}
+.table-badge{font-family:'IBM Plex Mono',monospace;font-size:11px;background:var(--bg2);padding:4px 12px;border-radius:2px;color:var(--muted)}
+.tbl-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{
+  text-align:left;padding:10px 16px;
+  font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1px;color:var(--muted);
+  background:var(--bg);border-bottom:1px solid var(--border);white-space:nowrap;
+}
+tbody tr{border-bottom:1px solid #f0ebe5;transition:background 0.15s}
+tbody tr:hover{background:#fffaf8}
+tbody td{padding:10px 16px;font-family:'IBM Plex Mono',monospace;font-size:12px;white-space:nowrap}
+.seg-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:3px 10px;border-radius:2px;font-size:11px;font-weight:600;
+  font-family:'IBM Plex Sans',sans-serif;
+}
+.seg-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+
+/* ─── LOADING ─── */
+.loading-overlay{
+  position:fixed;inset:0;background:rgba(245,240,235,0.92);
+  z-index:9998;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;
+}
+.spinner-lg{width:48px;height:48px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite}
+.loading-text{font-family:'Playfair Display',serif;font-size:18px;color:var(--text)}
+.loading-sub{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--muted)}
+
+/* ─── TOAST ─── */
+.toast{
+  position:fixed;bottom:28px;right:28px;
+  background:var(--text);color:#f5f0eb;
+  border-left:4px solid var(--accent);
+  border-radius:2px;padding:14px 20px;font-size:14px;
+  z-index:9999;transform:translateX(120%);
+  transition:transform 0.4s cubic-bezier(0.34,1.56,0.64,1);max-width:320px;
+}
+.toast.show{transform:translateX(0)}
+.toast.error{border-left-color:#ef4444}
+
+/* ─── EMPTY ─── */
+.empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.empty .ico{font-size:48px;margin-bottom:12px;opacity:0.35}
+
+@media(max-width:800px){
+  .main-grid,.segments-grid{grid-template-columns:1fr}
+  .main-grid .chart-card.full{grid-column:1}
+  header,.upload-wrap,.k-control,.kpi-strip,.main-grid,.segments-grid,.table-wrap{margin-left:14px;margin-right:14px}
+  header{padding:16px 14px}
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.seg-card,.chart-card,.kpi-item{animation:fadeUp 0.35s ease both}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner-lg"></div>
+  <div class="loading-text">Running K-Means Clustering</div>
+  <div class="loading-sub" id="loadingStep">Initializing centroids…</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo-area">
+    <div class="logo-eyebrow">Analytics Platform</div>
+    <div class="logo-title">Customer Segmentation</div>
+  </div>
+  <div class="header-meta">
+    <div class="header-meta-label">Algorithm</div>
+    <div class="header-meta-val">K-Means Clustering</div>
+  </div>
+</header>
+
+<!-- UPLOAD -->
+<div class="upload-wrap">
+  <div class="upload-zone" id="uploadZone"
+    ondragover="ev(event)" ondragleave="el(event)" ondrop="ed(event)">
+    <div class="upload-icon">👥</div>
+    <div class="upload-title">Import Customer Data</div>
+    <div class="upload-sub">CSV or Excel with customer attributes — age, spend, frequency, region, etc.</div>
+    <div class="upload-btns">
+      <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📁 Upload File</button>
+      <button class="btn btn-outline" onclick="loadSample()">✨ Use Sample Data</button>
+    </div>
+    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" onchange="handleFile(event)">
+  </div>
+</div>
+
+<!-- K CONTROL -->
+<div class="k-control" id="kControl" style="display:none">
+  <span class="k-label">Segments (K)</span>
+  <div class="k-btns" id="kBtns">
+    <button class="k-btn" onclick="setK(2)">2</button>
+    <button class="k-btn active" onclick="setK(3)">3</button>
+    <button class="k-btn" onclick="setK(4)">4</button>
+    <button class="k-btn" onclick="setK(5)">5</button>
+  </div>
+  <span class="k-label" style="margin-left:8px">Features</span>
+  <select id="featX" class="k-btn" style="width:auto;border-radius:2px;padding:0 10px;border:2px solid var(--border)" onchange="runClustering()"></select>
+  <span class="k-label">vs</span>
+  <select id="featY" class="k-btn" style="width:auto;border-radius:2px;padding:0 10px;border:2px solid var(--border)" onchange="runClustering()"></select>
+  <button class="run-btn" onclick="runClustering()" id="runBtn">
+    <div class="spinner-sm" id="btnSpinner"></div>
+    ▶ Re-Run Clustering
+  </button>
+  <button class="btn btn-outline" style="padding:8px 16px;font-size:12px" onclick="exportCSV()">⬇ Export</button>
+</div>
+
+<!-- KPIs -->
+<div class="kpi-strip" id="kpiStrip" style="display:none">
+  <div class="kpi-item"><div class="kpi-lbl">Total Customers</div><div class="kpi-val" id="kTot">—</div><div class="kpi-sub">in dataset</div></div>
+  <div class="kpi-item"><div class="kpi-lbl">Segments</div><div class="kpi-val" id="kSegs">—</div><div class="kpi-sub">clusters found</div></div>
+  <div class="kpi-item"><div class="kpi-lbl">Avg Spend</div><div class="kpi-val" id="kSpend">—</div><div class="kpi-sub">per customer</div></div>
+  <div class="kpi-item"><div class="kpi-lbl">Silhouette</div><div class="kpi-val" id="kSil">—</div><div class="kpi-sub">cluster quality</div></div>
+</div>
+
+<!-- CHARTS -->
+<div class="main-grid" id="mainGrid" style="display:none">
+  <div class="chart-card" style="grid-column:1/-1">
+    <div class="card-accent-bar"></div>
+    <div class="card-eyebrow">Scatter Plot</div>
+    <div class="card-title">Customer Clusters</div>
+    <canvas id="scatterChart" height="320"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="card-accent-bar" style="background:var(--accent2)"></div>
+    <div class="card-eyebrow">Distribution</div>
+    <div class="card-title">Segment Size</div>
+    <canvas id="sizeChart" height="240"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="card-accent-bar" style="background:var(--accent3)"></div>
+    <div class="card-eyebrow">Profile</div>
+    <div class="card-title">Segment Characteristics</div>
+    <canvas id="radarChart" height="240"></canvas>
+  </div>
+</div>
+
+<!-- SEGMENT CARDS -->
+<div class="segments-grid" id="segmentsGrid" style="display:none"></div>
+
+<!-- TABLE -->
+<div class="table-wrap" id="tableWrap" style="display:none">
+  <div class="table-hdr">
+    <span class="table-hdr-title">Customer Records with Segment Labels</span>
+    <span class="table-badge" id="tblBadge">0 rows</span>
+  </div>
+  <div class="tbl-scroll">
+    <table><thead id="tblHead"></thead><tbody id="tblBody"></tbody></table>
+  </div>
+</div>
+
+<script>
+// ─── GLOBALS ───
+let rawData=[], customers=[], numCols=[], K=3;
+let assignments=[], centroids=[];
+let charts={};
+
+const SEG_COLORS=['#c84b31','#2e6e5e','#1a3a5c','#b07d2e','#7b3fa0'];
+const SEG_NAMES_POOL=[
+  ['High-Value Champions','Growth Prospects','At-Risk Customers','New Explorers','Loyal Advocates'],
+  ['Premium Buyers','Active Regulars','Dormant Users','Bargain Hunters','Occasional Visitors'],
+];
+let segNames=[];
+
+// ─── DRAG/DROP ───
+function ev(e){e.preventDefault();document.getElementById('uploadZone').classList.add('drag-over')}
+function el(e){document.getElementById('uploadZone').classList.remove('drag-over')}
+function ed(e){e.preventDefault();el(e);const f=e.dataTransfer.files[0];if(f)processFile(f)}
+function handleFile(e){const f=e.target.files[0];if(f)processFile(f)}
+
+function processFile(file){
+  showLoad(true,'Reading file…');
+  const ext=file.name.split('.').pop().toLowerCase();
+  if(ext==='csv'){
+    Papa.parse(file,{header:true,skipEmptyLines:true,dynamicTyping:true,
+      complete:r=>{showLoad(false);ingest(r.data)},
+      error:()=>{showLoad(false);toast('Failed to parse CSV','error')}});
+  } else if(['xlsx','xls'].includes(ext)){
+    const reader=new FileReader();
+    reader.onload=e=>{
+      try{
+        const wb=XLSX.read(e.target.result,{type:'binary'});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const data=XLSX.utils.sheet_to_json(ws,{defval:''});
+        showLoad(false);ingest(data);
+      }catch{showLoad(false);toast('Failed to parse Excel','error')}
+    };
+    reader.readAsBinaryString(file);
+  } else {showLoad(false);toast('CSV or Excel only','error')}
+}
+
+// ─── SAMPLE DATA ───
+function loadSample(){
+  showLoad(true,'Generating sample customers…');
+  const regions=['North','South','East','West'];
+  const genders=['M','F','Other'];
+  const cats=['Electronics','Fashion','Grocery','Sports','Beauty'];
+  const data=[];
+  for(let i=0;i<400;i++){
+    const age=Math.floor(18+Math.random()*62);
+    // create 4 distinct natural clusters
+    let spend,freq,loyalty;
+    const g=Math.floor(Math.random()*4);
+    if(g===0){spend=5000+Math.random()*45000;freq=8+Math.random()*20;loyalty=7+Math.random()*3}
+    else if(g===1){spend=500+Math.random()*6000;freq=1+Math.random()*5;loyalty=2+Math.random()*4}
+    else if(g===2){spend=2000+Math.random()*12000;freq=4+Math.random()*10;loyalty=5+Math.random()*3}
+    else{spend=8000+Math.random()*60000;freq=12+Math.random()*25;loyalty=8+Math.random()*2}
+    data.push({
+      Customer_ID:'C'+String(1000+i).padStart(4,'0'),
+      Age:age,
+      Gender:genders[Math.floor(Math.random()*3)],
+      Region:regions[Math.floor(Math.random()*4)],
+      Annual_Spend:Math.round(spend),
+      Purchase_Frequency:Math.round(freq*10)/10,
+      Loyalty_Score:Math.round(loyalty*10)/10,
+      Avg_Transaction:Math.round(spend/Math.max(freq,1)),
+      Preferred_Category:cats[Math.floor(Math.random()*5)],
+    });
+  }
+  setTimeout(()=>{showLoad(false);ingest(data)},500);
+}
+
+// ─── INGEST ───
+function ingest(data){
+  if(!data||!data.length){toast('No data found','error');return}
+  rawData=data;
+  // detect numeric columns (exclude ID-like cols)
+  const cols=Object.keys(data[0]);
+  numCols=cols.filter(c=>{
+    if(/id|name|gender|region|category|date|status/i.test(c)) return false;
+    const vals=data.map(r=>parseFloat(r[c])).filter(v=>!isNaN(v));
+    return vals.length > data.length*0.5;
+  });
+  if(numCols.length<2){toast('Need at least 2 numeric columns for clustering','error');return}
+
+  // normalize
+  customers=data.map(r=>{
+    const obj={_raw:r};
+    numCols.forEach(c=>{obj[c]=parseFloat(r[c])||0});
+    return obj;
+  });
+
+  // populate feature selects
+  const fx=document.getElementById('featX');
+  const fy=document.getElementById('featY');
+  fx.innerHTML=fy.innerHTML='';
+  numCols.forEach((c,i)=>{
+    fx.innerHTML+=`<option value="${c}" ${i===0?'selected':''}>${c}</option>`;
+    fy.innerHTML+=`<option value="${c}" ${i===1?'selected':''}>${c}</option>`;
+  });
+
+  document.getElementById('uploadZone').style.display='none';
+  document.getElementById('kControl').style.display='flex';
+  document.getElementById('kpiStrip').style.display='grid';
+
+  runClustering();
+  toast(`✅ Loaded ${data.length} customers`);
+}
+
+// ─── K CONTROL ───
+function setK(k){
+  K=k;
+  document.querySelectorAll('.k-btn[onclick]').forEach(b=>{
+    b.classList.toggle('active',b.textContent==k);
+  });
+  runClustering();
+}
+
+// ─── K-MEANS ───
+function runClustering(){
+  if(!customers.length) return;
+  document.getElementById('btnSpinner').style.display='block';
+  document.getElementById('runBtn').disabled=true;
+  setTimeout(()=>{
+    doKMeans();
+    render();
+    document.getElementById('btnSpinner').style.display='none';
+    document.getElementById('runBtn').disabled=false;
+  },50);
+}
+
+function normalize(col){
+  const vals=customers.map(c=>c[col]);
+  const mn=Math.min(...vals),mx=Math.max(...vals);
+  const rng=mx-mn||1;
+  return {min:mn,range:rng,fn:v=>(v-mn)/rng};
+}
+
+function doKMeans(){
+  // build normalized feature vectors (all numeric cols)
+  const norms=numCols.map(c=>normalize(c));
+  const vectors=customers.map(c=>numCols.map((col,i)=>norms[i].fn(c[col])));
+
+  // init centroids (k-means++ style)
+  centroids=[];
+  const used=new Set();
+  // first centroid random
+  let idx=Math.floor(Math.random()*vectors.length);
+  centroids.push([...vectors[idx]]);used.add(idx);
+
+  for(let k=1;k<K;k++){
+    // pick next centroid proportional to distance²
+    const dists=vectors.map((v,i)=>{
+      if(used.has(i)) return 0;
+      const d=centroids.map(c=>dist(v,c));
+      return Math.min(...d)**2;
+    });
+    const total=dists.reduce((s,d)=>s+d,0);
+    let r=Math.random()*total,cum=0;
+    for(let i=0;i<dists.length;i++){cum+=dists[i];if(cum>=r){centroids.push([...vectors[i]]);used.add(i);break}}
+    if(centroids.length<k+1) centroids.push([...vectors[Math.floor(Math.random()*vectors.length)]]);
+  }
+
+  // iterate
+  for(let iter=0;iter<100;iter++){
+    assignments=vectors.map(v=>argmin(centroids.map(c=>dist(v,c))));
+    const newC=centroids.map((_,k)=>{
+      const pts=vectors.filter((_,i)=>assignments[i]===k);
+      if(!pts.length) return centroids[k];
+      return numCols.map((_,d)=>mean(pts.map(p=>p[d])));
+    });
+    if(newC.every((c,k)=>dist(c,centroids[k])<0.0001)){break}
+    centroids=newC;
+  }
+
+  // attach assignment back to customers
+  customers.forEach((c,i)=>c._seg=assignments[i]);
+
+  // generate segment names
+  segNames=Array.from({length:K},(_,i)=>{
+    const pool=SEG_NAMES_POOL[0];
+    return pool[i%pool.length];
+  });
+}
+
+function dist(a,b){return Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0))}
+function argmin(arr){let m=Infinity,mi=0;arr.forEach((v,i)=>{if(v<m){m=v;mi=i}});return mi}
+function mean(arr){return arr.reduce((s,v)=>s+v,0)/arr.length}
+
+// ─── SILHOUETTE (approximate) ───
+function silhouette(){
+  if(customers.length>200) return '—';
+  const vecs=customers.map(c=>numCols.map(col=>c[col]));
+  const scores=customers.map((c,i)=>{
+    const seg=c._seg;
+    const sameCluster=customers.filter((_,j)=>j!==i&&customers[j]._seg===seg);
+    const a=sameCluster.length?mean(sameCluster.map((_,j)=>dist(vecs[i],vecs[customers.indexOf(sameCluster[j])]))):0;
+    let bMin=Infinity;
+    for(let k=0;k<K;k++){
+      if(k===seg) continue;
+      const other=customers.filter(c2=>c2._seg===k);
+      if(!other.length) continue;
+      const b=mean(other.map(c2=>dist(vecs[i],vecs[customers.indexOf(c2)])));
+      if(b<bMin) bMin=b;
+    }
+    const s=bMin===Infinity?0:(bMin-a)/Math.max(a,bMin);
+    return s;
+  });
+  return mean(scores).toFixed(3);
+}
+
+// ─── RENDER ───
+function render(){
+  renderKPIs();
+  renderCharts();
+  renderSegCards();
+  renderTable();
+  document.getElementById('mainGrid').style.display='grid';
+  document.getElementById('segmentsGrid').style.display='grid';
+  document.getElementById('tableWrap').style.display='block';
+}
+
+function renderKPIs(){
+  const spendCol=numCols.find(c=>/spend|revenue|amount|sales/i.test(c))||numCols[0];
+  const spends=customers.map(c=>c[spendCol]);
+  const avgSpend=mean(spends);
+
+  document.getElementById('kTot').textContent=customers.length.toLocaleString();
+  document.getElementById('kSegs').textContent=K;
+  document.getElementById('kSpend').textContent=avgSpend>1000?'₹'+Math.round(avgSpend/1000)+'K':'₹'+Math.round(avgSpend);
+  document.getElementById('kSil').textContent=silhouette();
+}
+
+function renderCharts(){
+  const fx=document.getElementById('featX').value;
+  const fy=document.getElementById('featY').value;
+
+  // ── SCATTER
+  destroyChart('scatter');
+  const datasets=Array.from({length:K},(_,k)=>{
+    const pts=customers.filter(c=>c._seg===k);
+    return {
+      label:segNames[k],
+      data:pts.map(c=>({x:c[fx],y:c[fy]})),
+      backgroundColor:SEG_COLORS[k]+'99',
+      borderColor:SEG_COLORS[k],
+      borderWidth:1,pointRadius:5,pointHoverRadius:7
+    };
+  });
+  charts['scatter']=new Chart(document.getElementById('scatterChart'),{
+    type:'scatter',
+    data:{datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{labels:{color:'#8a7d70',font:{family:'IBM Plex Sans',size:11},padding:16}},
+        tooltip:{
+          backgroundColor:'#1a1410',borderColor:'#d6cdc3',borderWidth:1,
+          titleColor:'#f5f0eb',bodyColor:'#c9bfb5',
+          callbacks:{label:ctx=>`${ctx.dataset.label}: (${Math.round(ctx.parsed.x)}, ${Math.round(ctx.parsed.y)})`}
+        }
+      },
+      scales:{
+        x:{title:{display:true,text:fx,color:'#8a7d70',font:{family:'IBM Plex Mono',size:11}},
+           ticks:{color:'#8a7d70',font:{family:'IBM Plex Mono',size:10}},
+           grid:{color:'rgba(214,205,195,0.5)'}},
+        y:{title:{display:true,text:fy,color:'#8a7d70',font:{family:'IBM Plex Mono',size:11}},
+           ticks:{color:'#8a7d70',font:{family:'IBM Plex Mono',size:10}},
+           grid:{color:'rgba(214,205,195,0.5)'}}
+      }
+    }
+  });
+
+  // ── SIZE DOUGHNUT
+  destroyChart('size');
+  const sizes=Array.from({length:K},(_,k)=>customers.filter(c=>c._seg===k).length);
+  charts['size']=new Chart(document.getElementById('sizeChart'),{
+    type:'doughnut',
+    data:{
+      labels:segNames.slice(0,K),
+      datasets:[{data:sizes,backgroundColor:SEG_COLORS.slice(0,K),borderColor:'#fff',borderWidth:3}]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,cutout:'60%',
+      plugins:{
+        legend:{position:'bottom',labels:{color:'#8a7d70',font:{family:'IBM Plex Sans',size:11},padding:10}},
+        tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${ctx.parsed} customers (${Math.round(ctx.parsed/customers.length*100)}%)`}}
+      }
+    }
+  });
+
+  // ── RADAR (segment profiles)
+  destroyChart('radar');
+  const radarCols=numCols.slice(0,5);
+  const norms2=radarCols.map(c=>{
+    const vals=customers.map(cu=>cu[c]);
+    return{min:Math.min(...vals),range:Math.max(...vals)-Math.min(...vals)||1};
+  });
+  const radarDatasets=Array.from({length:K},(_,k)=>{
+    const pts=customers.filter(c=>c._seg===k);
+    const means=radarCols.map((col,ci)=>{
+      const avg=mean(pts.map(p=>p[col]));
+      return Math.round(((avg-norms2[ci].min)/norms2[ci].range)*100);
+    });
+    return{
+      label:segNames[k],data:means,
+      borderColor:SEG_COLORS[k],backgroundColor:SEG_COLORS[k]+'33',
+      borderWidth:2,pointBackgroundColor:SEG_COLORS[k],pointRadius:4
+    };
+  });
+  charts['radar']=new Chart(document.getElementById('radarChart'),{
+    type:'radar',
+    data:{labels:radarCols.map(c=>c.replace(/_/g,' ')),datasets:radarDatasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#8a7d70',font:{family:'IBM Plex Sans',size:11},padding:10}}},
+      scales:{r:{
+        ticks:{color:'#8a7d70',font:{family:'IBM Plex Mono',size:10},backdropColor:'transparent'},
+        grid:{color:'rgba(214,205,195,0.7)'},
+        pointLabels:{color:'#1a1410',font:{family:'IBM Plex Sans',size:11}}
+      }}
+    }
+  });
+}
+
+function destroyChart(id){if(charts[id]){charts[id].destroy();delete charts[id]}}
+
+function renderSegCards(){
+  const spendCol=numCols.find(c=>/spend|revenue|amount|sales/i.test(c))||numCols[0];
+  const freqCol=numCols.find(c=>/freq|visit|purchase|order/i.test(c))||numCols[1]||numCols[0];
+  const loyCol=numCols.find(c=>/loyal|score|rating/i.test(c));
+
+  const grid=document.getElementById('segmentsGrid');
+  grid.innerHTML='';
+
+  for(let k=0;k<K;k++){
+    const pts=customers.filter(c=>c._seg===k);
+    const avgSpend=mean(pts.map(c=>c[spendCol]));
+    const avgFreq=mean(pts.map(c=>c[freqCol]));
+    const pct=Math.round(pts.length/customers.length*100);
+    const col=SEG_COLORS[k];
+
+    // auto tag
+    let tag='General',tagBg=col+'22',tagColor=col;
+    const spend_norm=avgSpend/Math.max(...customers.map(c=>c[spendCol]));
+    const freq_norm=avgFreq/Math.max(...customers.map(c=>c[freqCol]));
+    if(spend_norm>0.6&&freq_norm>0.6){tag='⭐ High Value';tagBg=col+'22'}
+    else if(spend_norm>0.5){tag='💰 Big Spender';tagBg=col+'22'}
+    else if(freq_norm>0.5){tag='🔄 Frequent Buyer';tagBg=col+'22'}
+    else if(spend_norm<0.3&&freq_norm<0.3){tag='💤 Dormant';tagBg=col+'22'}
+    else{tag='🌱 Growth Potential';tagBg=col+'22'}
+
+    grid.innerHTML+=`
+    <div class="seg-card" style="animation-delay:${k*0.07}s">
+      <div class="seg-card-bar" style="background:${col}"></div>
+      <div class="seg-name" style="color:${col}">${segNames[k]}</div>
+      <div class="seg-count">${pts.length} customers · ${pct}% of total</div>
+      <div class="seg-stat"><span class="seg-stat-label">Avg ${spendCol.replace(/_/g,' ')}</span><span class="seg-stat-val">₹${Math.round(avgSpend).toLocaleString()}</span></div>
+      <div class="seg-stat"><span class="seg-stat-label">Avg ${freqCol.replace(/_/g,' ')}</span><span class="seg-stat-val">${avgFreq.toFixed(1)}</span></div>
+      ${loyCol?`<div class="seg-stat"><span class="seg-stat-label">Avg ${loyCol.replace(/_/g,' ')}</span><span class="seg-stat-val">${mean(pts.map(c=>c[loyCol])).toFixed(1)}</span></div>`:''}
+      <div class="seg-tag" style="background:${tagBg};color:${tagColor};border:1px solid ${col}44">${tag}</div>
+    </div>`;
+  }
+}
+
+function renderTable(){
+  const MAX=150;
+  const cols=Object.keys(rawData[0]);
+  document.getElementById('tblHead').innerHTML=`<tr>${cols.map(c=>`<th>${c}</th>`).join('')}<th>Segment</th><th>Segment Name</th></tr>`;
+  const rows=customers.slice(0,MAX);
+  document.getElementById('tblBody').innerHTML=rows.map((c,i)=>{
+    const k=c._seg;
+    const col=SEG_COLORS[k];
+    const rawCells=cols.map(col2=>`<td>${c._raw[col2]??''}</td>`).join('');
+    return `<tr>${rawCells}
+      <td><span class="seg-pill" style="background:${col}22;color:${col};border:1px solid ${col}44">
+        <span class="seg-dot" style="background:${col}"></span>S${k+1}
+      </span></td>
+      <td style="color:${col};font-weight:500">${segNames[k]}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('tblBadge').textContent=`${customers.length} rows${customers.length>MAX?' (showing 150)':''}`;
+}
+
+// ─── EXPORT ───
+function exportCSV(){
+  if(!customers.length){toast('No data to export','error');return}
+  const cols=Object.keys(rawData[0]);
+  const rows=[...cols,'Segment_ID','Segment_Name'].join(',');
+  const body=customers.map(c=>{
+    const vals=cols.map(col=>{
+      const v=String(c._raw[col]??'');
+      return v.includes(',')?`"${v}"`:v;
+    });
+    vals.push(c._seg+1,segNames[c._seg]);
+    return vals.join(',');
+  }).join('\n');
+  const blob=new Blob([rows+'\n'+body],{type:'text/csv'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='customer_segments_'+Date.now()+'.csv';
+  a.click();
+  toast('📥 Exported with segment labels');
+}
+
+// ─── HELPERS ───
+function showLoad(on,msg=''){
+  document.getElementById('loadingOverlay').style.display=on?'flex':'none';
+  if(msg)document.getElementById('loadingStep').textContent=msg;
+}
+function toast(msg,type='success'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='toast'+(type==='error'?' error':'');
+  t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);
+}
+</script>
+</body>
+</html>
